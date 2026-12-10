@@ -7,14 +7,17 @@ import pytest
 from whisper_dictate.transcription import TranscriptionError, load_model, transcribe_audio
 
 
+def _seg(text: str, compression_ratio: float = 1.5) -> MagicMock:
+    return MagicMock(text=text, compression_ratio=compression_ratio)
+
+
 class TestTranscription:
     """Test transcription functionality."""
 
     def test_transcribe_audio_success(self):
         """Test successful transcription."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Hello world"
+        mock_segment = _seg("Hello world")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         audio_data = b"fake audio data"
@@ -27,9 +30,9 @@ class TestTranscription:
         """Test transcription with multiple segments."""
         mock_model = MagicMock()
         mock_segments = [
-            MagicMock(text="Hello"),
-            MagicMock(text=" world"),
-            MagicMock(text="!"),
+            _seg("Hello"),
+            _seg(" world"),
+            _seg("!"),
         ]
         mock_model.transcribe.return_value = (mock_segments, {})
 
@@ -60,8 +63,7 @@ class TestTranscription:
     def test_transcribe_audio_with_vad(self):
         """Test transcription with VAD enabled."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Hello world"
+        mock_segment = _seg("Hello world")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         audio_data = b"fake audio data"
@@ -87,8 +89,7 @@ class TestTranscription:
     def test_transcribe_audio_vad_disabled_by_default(self):
         """Test that VAD is disabled by default for backward compatibility."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Test"
+        mock_segment = _seg("Test")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         audio_data = b"fake audio data"
@@ -102,8 +103,7 @@ class TestTranscription:
     def test_transcribe_audio_hallucination_prevention(self):
         """Test hallucination prevention thresholds."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Valid text"
+        mock_segment = _seg("Valid text")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         result = transcribe_audio(
@@ -120,11 +120,25 @@ class TestTranscription:
         assert call_kwargs["log_prob_threshold"] == -1.0
         assert call_kwargs["no_speech_threshold"] == 0.6
 
+    def test_transcribe_audio_drops_repetition_loop(self):
+        """A 30.1 s clip on 2026-12-10 ended in a 0.1 s window that came back as a
+        loop with ratio 19.5; at temperature 0 faster-whisper keeps it, so we drop it."""
+        mock_model = MagicMock()
+        loop = " I'm going to show you what" * 40
+        mock_model.transcribe.return_value = (
+            [_seg(" it'll show this image.", 1.64), _seg(loop, 19.5)],
+            {},
+        )
+
+        result = transcribe_audio(mock_model, b"audio", compression_ratio_threshold=2.4)
+
+        assert result == "it'll show this image."
+        assert mock_model.transcribe.call_args.kwargs["condition_on_previous_text"] is False
+
     def test_transcribe_audio_with_initial_prompt(self):
         """Test transcription with initial prompt."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Technical content"
+        mock_segment = _seg("Technical content")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         result = transcribe_audio(
@@ -139,8 +153,7 @@ class TestTranscription:
         """Hotwords must reach the model, or the vocabulary never reaches the
         recognizer and the glossary is left patching it afterwards."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Traefik is up"
+        mock_segment = _seg("Traefik is up")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         result = transcribe_audio(mock_model, b"audio", hotwords="Traefik, threatfax")
@@ -150,8 +163,7 @@ class TestTranscription:
 
     def test_transcribe_audio_without_hotwords_passes_none(self):
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Test"
+        mock_segment = _seg("Test")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         transcribe_audio(mock_model, b"audio")
@@ -161,8 +173,7 @@ class TestTranscription:
     def test_transcribe_audio_with_temperature(self):
         """Test transcription with temperature parameter."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Test"
+        mock_segment = _seg("Test")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         result = transcribe_audio(mock_model, b"audio", temperature=0.5)
@@ -174,8 +185,7 @@ class TestTranscription:
     def test_transcribe_audio_with_beam_size(self):
         """Test transcription with custom beam size."""
         mock_model = MagicMock()
-        mock_segment = MagicMock()
-        mock_segment.text = "Test"
+        mock_segment = _seg("Test")
         mock_model.transcribe.return_value = ([mock_segment], {})
 
         result = transcribe_audio(mock_model, b"audio", beam_size=10)

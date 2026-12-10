@@ -64,8 +64,14 @@ def transcribe_audio(
             temperature=temperature,
             initial_prompt=initial_prompt,
             hotwords=hotwords,
+            # On, a short leftover window past a 30 s boundary repeats the prior text in a loop.
+            condition_on_previous_text=False,
         )
-        text = "".join(s.text for s in segments).strip()
+        # The threshold only triggers a temperature retry, so at temperature 0 a looping
+        # segment is kept unless dropped here.
+        text = "".join(
+            s.text for s in segments if s.compression_ratio <= compression_ratio_threshold
+        ).strip()
         return text
     except Exception as e:
         raise TranscriptionError(f"Transcription failed: {e}") from e
