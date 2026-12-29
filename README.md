@@ -16,7 +16,7 @@ It supports a **GUI**, global hotkeys, and automatic pasting into the active win
 - **Glossary injection** to enforce product names, jargon, or key phrases during normalization and LLM cleanup
 - **Prompt editor** (Edit → Prompt…) with your changes saved to `~/.whisper_dictate/whisper_dictate_prompt.txt`
 - **Per-application prompts** so you can override the cleanup prompt per app or window title (Edit → Per-app prompts…)
-- **Glossary editor** (Edit → Glossary…) with add/edit/delete controls, CSV import/export, and entries saved to
+- **Glossary editor** (Edit → Glossary…) with add/edit/delete controls, click-to-sort columns, CSV import/export, and entries saved to
   `~/.whisper_dictate/whisper_dictate_glossary.json`
 - **Saves your settings** (model, device, hotkey, LLM config, paste delay) to `~/.whisper_dictate/whisper_dictate_settings.json`
 - **Advanced transcription settings** including VAD, hallucination prevention, beam size, temperature, and initial prompts
