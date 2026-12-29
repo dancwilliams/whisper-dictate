@@ -347,6 +347,39 @@ class CohereCandidate:
         self.model = self.processor = None
 
 
+class Cohere2Candidate(CohereCandidate):
+    """Cohere Transcribe 2.0 (2B) or Nano (450M). No vocabulary biasing API.
+    "clean" drops fillers, as Whisper does; "verbatim" is the model's default."""
+
+    def __init__(self, model_id: str, mode: str) -> None:
+        super().__init__()
+        self.model_id, self.mode = model_id, mode
+
+    def load(self) -> None:
+        import torch
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+
+        self.processor = AutoProcessor.from_pretrained(self.model_id)
+        self.model = (
+            AutoModelForSpeechSeq2Seq.from_pretrained(self.model_id, dtype=torch.bfloat16)
+            .to("cuda")
+            .eval()
+        )
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        import torch
+
+        inputs = self.processor.apply_transcription_request(
+            audio, language="en", transcript_mode=self.mode
+        ).to(self.model.device, dtype=self.model.dtype)
+        with torch.inference_mode():
+            ids = self.model.generate(**inputs, max_new_tokens=448)
+        # Clips over 35 s are split by the processor; the chunk index rejoins them.
+        return self.processor.decode(
+            ids, skip_special_tokens=True, audio_chunk_index=inputs["audio_chunk_index"]
+        )[0].strip()
+
+
 class ParakeetCandidate:
     """NVIDIA Parakeet TDT 0.6B through onnx-asr, which needs no NeMo build. Not a
     project dependency: run with `uv run --with "onnx-asr[gpu,hub]"`. No hotwords."""
@@ -378,6 +411,10 @@ def build(
 ) -> object:
     if name == "cohere":
         return CohereCandidate()
+    if name in ("cohere-2", "cohere-2-nano", "cohere-2-verbatim", "cohere-2-nano-verbatim"):
+        size = "2.0-nano" if "nano" in name else "2.0"
+        mode = "verbatim" if name.endswith("verbatim") else "clean"
+        return Cohere2Candidate(f"CohereLabs/cohere-transcribe-{size}", mode)
     if name in ("parakeet-v2", "parakeet-v3"):
         return ParakeetCandidate(name.removeprefix("parakeet-"))
     if name == "whisper":
