@@ -94,6 +94,38 @@ class TestApps:
         assert dialog.result.apps == ()
 
 
+class TestSortByHeading:
+    def test_sorts_the_rows_but_not_the_rules(self, root) -> None:
+        rule = glossary_dialog.GlossaryRule
+        manager = glossary_dialog.GlossaryManager(
+            [rule("banana split", "x"), rule("Cherry", "z"), rule("apple", "y")]
+        )
+        dialog = glossary_dialog.GlossaryDialog(root, manager)
+        tree = dialog.tree
+
+        def triggers():
+            return [tree.set(iid, "trigger") for iid in tree.get_children()]
+
+        def click(col):
+            root.tk.call(tree.heading(col, "command"))
+
+        applied = [r.trigger for r in dialog.manager.rules]
+        click("trigger")
+        assert triggers() == ["apple", "banana split", "Cherry"]
+        tree.selection_set(tree.get_children()[0])
+        assert dialog._selected_rule().trigger == "apple"
+        click("trigger")
+        assert triggers() == ["Cherry", "banana split", "apple"]
+        click("replacement")
+        assert triggers() == ["banana split", "apple", "Cherry"]
+        assert [r.trigger for r in dialog.manager.rules] == applied
+
+        dialog.manager.upsert_rule(rule("date", "a"))
+        dialog._refresh_tree()
+        assert triggers() == ["date", "banana split", "apple", "Cherry"]
+        dialog.destroy()
+
+
 class TestCorrectionDialog:
     def test_find_then_save_returns_ticked_rules(self, root) -> None:
         dialog = glossary_dialog.CorrectionDialog(root, "meet me at valida tech, near git hub")

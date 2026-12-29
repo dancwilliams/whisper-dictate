@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import tkinter as tk
+from functools import partial
 from pathlib import Path
 from tkinter import BooleanVar, StringVar, Toplevel, filedialog, messagebox, ttk
 
@@ -32,6 +33,8 @@ class GlossaryDialog(Toplevel):
         # Work on a copy so changes are only applied when the user clicks Save
         self.manager = GlossaryManager(GlossaryRule.from_dict(r.to_dict()) for r in manager.rules)
         self.result: GlossaryManager | None = None
+        self._sort_col = ""
+        self._sort_reverse = False
 
         self.columnconfigure(0, weight=1)
 
@@ -60,7 +63,7 @@ class GlossaryDialog(Toplevel):
             ("boundary", "Whole words", 75),
             ("apps", "Apps", 90),
         ):
-            self.tree.heading(col, text=heading)
+            self.tree.heading(col, text=heading, command=partial(self._on_heading, col))
             self.tree.column(col, width=px(self, width), anchor="w")
         self.tree.grid(row=1, column=0, sticky="nsew", padx="9p")
 
@@ -109,6 +112,24 @@ class GlossaryDialog(Toplevel):
                     ", ".join(rule.apps) or "All",
                 ),
             )
+        self._sort_tree()
+
+    def _on_heading(self, col: str) -> None:
+        self._sort_reverse = col == self._sort_col and not self._sort_reverse
+        self._sort_col = col
+        self._sort_tree()
+
+    def _sort_tree(self) -> None:
+        """Order the rows only: the order of manager.rules decides which rule applies first."""
+        if not self._sort_col:
+            return
+        rows = sorted(
+            self.tree.get_children(),
+            key=lambda iid: str(self.tree.set(iid, self._sort_col)).casefold(),
+            reverse=self._sort_reverse,
+        )
+        for pos, iid in enumerate(rows):
+            self.tree.move(iid, "", pos)
 
     def _selected_rule(self) -> GlossaryRule | None:
         selection = self.tree.selection()
